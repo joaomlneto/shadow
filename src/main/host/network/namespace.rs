@@ -309,13 +309,21 @@ impl AssociationHandle {
 
 impl std::ops::Drop for AssociationHandle {
     fn drop(&mut self) {
-        Worker::with_active_host(|host| {
+        let disassociated = Worker::with_active_host(|host| {
             host.network_namespace_borrow().disassociate_interface(
                 self.protocol,
                 self.local_addr,
                 self.remote_addr,
             );
-        })
-        .unwrap();
+        });
+
+        // A panic while the thread is already panicking aborts the process and hides the
+        // original panic. During unwinding, the active host may already be gone.
+        if disassociated.is_none() && !std::thread::panicking() {
+            panic!(
+                "AssociationHandle for {:?} {} -> {} dropped with no active host",
+                self.protocol, self.local_addr, self.remote_addr
+            );
+        }
     }
 }
