@@ -327,3 +327,36 @@ impl std::ops::Drop for AssociationHandle {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::net::{Ipv4Addr, SocketAddrV4};
+
+    use super::*;
+
+    // A test thread has no worker, so it has no active host either, as in a teardown that has
+    // already cleared it.
+    fn handle() -> AssociationHandle {
+        AssociationHandle {
+            protocol: IanaProtocol::Tcp,
+            local_addr: SocketAddrV4::new(Ipv4Addr::new(11, 0, 0, 1), 80),
+            remote_addr: SocketAddrV4::new(Ipv4Addr::new(11, 0, 0, 2), 1234),
+        }
+    }
+
+    #[test]
+    fn drop_while_panicking_keeps_the_original_panic() {
+        let result = std::panic::catch_unwind(|| {
+            let _handle = handle();
+            panic!("original panic");
+        });
+        let payload = result.unwrap_err();
+        assert_eq!(payload.downcast_ref::<&str>(), Some(&"original panic"));
+    }
+
+    #[test]
+    #[should_panic(expected = "dropped with no active host")]
+    fn drop_with_no_active_host_panics() {
+        drop(handle());
+    }
+}
