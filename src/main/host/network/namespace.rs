@@ -320,7 +320,7 @@ impl std::ops::Drop for AssociationHandle {
         // A panic while the thread is already panicking aborts the process and hides the
         // original panic. During unwinding, the active host may already be gone.
         if disassociated.is_none() && !std::thread::panicking() {
-            panic!(
+            warn_and_debug_panic!(
                 "AssociationHandle for {:?} {} -> {} dropped with no active host",
                 self.protocol, self.local_addr, self.remote_addr
             );
@@ -354,7 +354,9 @@ mod tests {
         assert_eq!(payload.downcast_ref::<&str>(), Some(&"original panic"));
     }
 
+    // warn_and_debug_panic! only panics in debug builds.
     #[test]
+    #[cfg(debug_assertions)]
     #[should_panic(expected = "dropped with no active host")]
     fn drop_with_no_active_host_panics() {
         drop(handle());
